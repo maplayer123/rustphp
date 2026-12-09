@@ -238,8 +238,24 @@ mod tests {
         let mut params = HashMap::new();
         params.insert("name".to_string(), "<script>".to_string());
         assert_eq!(
-            Runtime::with_get(params).run(&statements).unwrap(),
+            Runtime::with_request(params, HashMap::new())
+                .run(&statements)
+                .unwrap(),
             "&lt;script&gt;"
+        );
+    }
+
+    #[test]
+    fn post_superglobal_is_available_to_php_scripts() {
+        let source = r#"<?php echo htmlspecialchars($_POST["message"]); ?>"#;
+        let statements = Parser::new(lex(source).unwrap()).parse().unwrap();
+        let mut post = HashMap::new();
+        post.insert("message".to_string(), "<b>hello</b>".to_string());
+        assert_eq!(
+            Runtime::with_request(HashMap::new(), post)
+                .run(&statements)
+                .unwrap(),
+            "&lt;b&gt;hello&lt;/b&gt;"
         );
     }
 
@@ -252,3 +268,5 @@ mod tests {
         );
     }
 }
+
+[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
