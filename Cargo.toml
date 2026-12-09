@@ -1,0 +1,8 @@
+[package]
+name = "rustphp"
+version = "0.1.0"
+edition = "2024"
+description = "A small PHP-compatible interpreter written in Rust"
+license = "MIT"
+
+[dependencies]
