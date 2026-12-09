@@ -49,7 +49,7 @@ More examples are available in `examples/`.
 - User-defined functions, parameters and return values (AST interpreter)
 - Numeric arrays, indexing, append, `foreach` and `count()`
 - Built-ins: `strlen`, `strtolower`, `strtoupper`, `trim`, `abs`, `round`, `htmlspecialchars`
-- `$_GET` and `$_POST` request parameters in the development server
+- `$_GET` query parameters and URL-encoded `$_POST` form fields in the development server
 
 ## Current limitations
 
@@ -79,8 +79,10 @@ Open <http://127.0.0.1:8080>. The server executes `.php` files for each request 
 rustphp --serve 127.0.0.1:8080 examples/site
 ```
 
-The server is intended for local development, not production hosting. It supports GET, POST and HEAD requests, serves static assets, and exposes URL query parameters through `$_GET` and form-urlencoded request bodies through `$_POST`. Production-grade HTTP features are not implemented.
+The server is intended for local development, not production hosting. It supports GET, URL-encoded POST and HEAD requests, serves static assets, and exposes URL query parameters through `$_GET` and form-urlencoded request bodies through `$_POST`. Sessions, routing frameworks and production-grade HTTP features are not implemented.
 
 ## License
 
 MIT
+
+[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
