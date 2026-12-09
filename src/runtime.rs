@@ -71,9 +71,6 @@ impl Runtime {
             output: String::new(),
         }
     }
-    pub fn with_get(params: HashMap<String, String>) -> Self {
-        Self::with_request(params, HashMap::new())
-    }
     pub fn with_request(get: HashMap<String, String>, post: HashMap<String, String>) -> Self {
         let mut runtime = Self::new();
         let to_values = |params: HashMap<String, String>| {
@@ -370,3 +367,5 @@ fn call_builtin(n: &str, a: &[Value]) -> Result<Value, String> {
         _ => unreachable!(),
     })
 }
+
+[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
