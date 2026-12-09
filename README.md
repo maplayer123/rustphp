@@ -84,5 +84,3 @@ The server is intended for local development, not production hosting. It support
 ## License
 
 MIT
-
-[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
