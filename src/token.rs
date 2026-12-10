@@ -6,9 +6,57 @@ pub enum TokenKind {
     String(String),
     Echo,
     Function,
+    Class,
+    Namespace,
+    Use,
+    Declare,
+    New,
+    Fn,
+    Include,
+    IncludeOnce,
+    Throw,
+    Try,
+    Switch,
+    Case,
+    Default,
+    Catch,
+    Finally,
+    Instanceof,
+    Require,
+    RequireOnce,
+    DirMagic,
+    ClassMagic,
+    Static,
+    Public,
+    Protected,
+    Private,
+    DoubleColon,
+    Colon,
+    Question,
+    Ampersand,
+    Pipe,
+    Ellipsis,
+    Arrow,
+    FatArrow,
+    Coalesce,
+    CoalesceAssign,
+    PlusAssign,
+    MinusAssign,
+    StarAssign,
+    SlashAssign,
+    DotAssign,
+    Increment,
+    Decrement,
+    NotIdentical,
+    NotEqual,
+    Percent,
+    Backslash,
     Return,
     If,
     Else,
+    ElseIf,
+    Break,
+    Continue,
     While,
     For,
     Foreach,
@@ -47,7 +95,55 @@ pub struct Token {
     pub line: usize,
 }
 
+fn normalize_heredoc(source: &str) -> String {
+    let mut lines = source.split_inclusive('\n').peekable();
+    let mut output = String::new();
+    while let Some(line) = lines.next() {
+        let Some(marker) = line.find("<<<") else {
+            output.push_str(line);
+            continue;
+        };
+        let header = &line[marker + 3..];
+        let header = header.trim();
+        let label = header.trim_matches(|c: char| c == '\'' || c == '"').trim();
+        if label.is_empty() || !label.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            output.push_str(line);
+            continue;
+        }
+        output.push_str(&line[..marker]);
+        let mut content = String::new();
+        let mut found = false;
+        while let Some(next) = lines.next() {
+            let trimmed = next.trim();
+            if trimmed.strip_prefix(label).is_some_and(|tail| {
+                tail.trim_start().starts_with([',', ';', ')']) || tail.trim().is_empty()
+            }) {
+                let tail = trimmed.strip_prefix(label).unwrap();
+                output.push('"');
+                output.push_str(
+                    &content
+                        .replace('\\', "\\\\")
+                        .replace('"', "\\\"")
+                        .replace('\n', "\\n"),
+                );
+                output.push('"');
+                output.push_str(tail);
+                output.push('\n');
+                found = true;
+                break;
+            }
+            content.push_str(next);
+        }
+        if !found {
+            return source.to_string();
+        }
+    }
+    output
+}
+
 pub fn lex(source: &str) -> Result<Vec<Token>, String> {
+    let normalized = normalize_heredoc(source);
+    let source = normalized.as_str();
     let source = source
         .replace("<?php", "")
         .replace("<?", "")
@@ -67,6 +163,32 @@ pub fn lex(source: &str) -> Result<Vec<Token>, String> {
             continue;
         }
         if c == '/' && chars.get(i + 1) == Some(&'/') {
+            while i < chars.len() && chars[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            let start_line = line;
+            let mut closed = false;
+            while i + 1 < chars.len() {
+                if chars[i] == '\n' {
+                    line += 1;
+                }
+                if chars[i] == '*' && chars[i + 1] == '/' {
+                    i += 2;
+                    closed = true;
+                    break;
+                }
+                i += 1;
+            }
+            if !closed {
+                return Err(format!("line {start_line}: unterminated block comment"));
+            }
+            continue;
+        }
+        if c == '#' {
             while i < chars.len() && chars[i] != '\n' {
                 i += 1;
             }
@@ -131,9 +253,36 @@ pub fn lex(source: &str) -> Result<Vec<Token>, String> {
                 match word.to_ascii_lowercase().as_str() {
                     "echo" => TokenKind::Echo,
                     "function" => TokenKind::Function,
+                    "class" => TokenKind::Class,
+                    "namespace" => TokenKind::Namespace,
+                    "use" => TokenKind::Use,
+                    "declare" => TokenKind::Declare,
+                    "new" => TokenKind::New,
+                    "fn" => TokenKind::Fn,
+                    "include" => TokenKind::Include,
+                    "include_once" => TokenKind::IncludeOnce,
+                    "throw" => TokenKind::Throw,
+                    "try" => TokenKind::Try,
+                    "switch" => TokenKind::Switch,
+                    "case" => TokenKind::Case,
+                    "default" => TokenKind::Default,
+                    "catch" => TokenKind::Catch,
+                    "finally" => TokenKind::Finally,
+                    "instanceof" => TokenKind::Instanceof,
+                    "require" => TokenKind::Require,
+                    "require_once" => TokenKind::RequireOnce,
+                    "__dir__" => TokenKind::DirMagic,
+                    "__class__" => TokenKind::ClassMagic,
+                    "static" => TokenKind::Static,
+                    "public" => TokenKind::Public,
+                    "protected" => TokenKind::Protected,
+                    "private" => TokenKind::Private,
                     "return" => TokenKind::Return,
                     "if" => TokenKind::If,
                     "else" => TokenKind::Else,
+                    "elseif" => TokenKind::ElseIf,
+                    "break" => TokenKind::Break,
+                    "continue" => TokenKind::Continue,
                     "while" => TokenKind::While,
                     "for" => TokenKind::For,
                     "foreach" => TokenKind::Foreach,
@@ -144,6 +293,74 @@ pub fn lex(source: &str) -> Result<Vec<Token>, String> {
                     "php_eol" => TokenKind::String("\n".into()),
                     _ => TokenKind::Identifier(word),
                 }
+            }
+            '\\' => {
+                i += 1;
+                TokenKind::Backslash
+            }
+            '.' if chars.get(i + 1) == Some(&'.') && chars.get(i + 2) == Some(&'.') => {
+                i += 3;
+                TokenKind::Ellipsis
+            }
+            '-' if chars.get(i + 1) == Some(&'>') => {
+                i += 2;
+                TokenKind::Arrow
+            }
+            '=' if chars.get(i + 1) == Some(&'>') => {
+                i += 2;
+                TokenKind::FatArrow
+            }
+            '?' if chars.get(i + 1) == Some(&'-') && chars.get(i + 2) == Some(&'>') => {
+                i += 3;
+                TokenKind::Arrow
+            }
+            '?' if chars.get(i + 1) == Some(&'?') && chars.get(i + 2) == Some(&'=') => {
+                i += 3;
+                TokenKind::CoalesceAssign
+            }
+            '?' if chars.get(i + 1) == Some(&'?') => {
+                i += 2;
+                TokenKind::Coalesce
+            }
+            '%' => {
+                i += 1;
+                TokenKind::Percent
+            }
+            ':' if chars.get(i + 1) == Some(&':') => {
+                i += 2;
+                TokenKind::DoubleColon
+            }
+            ':' => {
+                i += 1;
+                TokenKind::Colon
+            }
+            '?' => {
+                i += 1;
+                TokenKind::Question
+            }
+            '&' if chars.get(i + 1) == Some(&'&') => {
+                i += 2;
+                TokenKind::AndAnd
+            }
+            '&' => {
+                i += 1;
+                TokenKind::Ampersand
+            }
+            '|' if chars.get(i + 1) == Some(&'|') => {
+                i += 2;
+                TokenKind::OrOr
+            }
+            '|' => {
+                i += 1;
+                TokenKind::Pipe
+            }
+            '!' if chars.get(i + 1) == Some(&'=') && chars.get(i + 2) == Some(&'=') => {
+                i += 3;
+                TokenKind::NotIdentical
+            }
+            '!' if chars.get(i + 1) == Some(&'=') => {
+                i += 2;
+                TokenKind::NotEqual
             }
             '=' if chars.get(i + 1) == Some(&'=') && chars.get(i + 2) == Some(&'=') => {
                 i += 3;
@@ -161,29 +378,49 @@ pub fn lex(source: &str) -> Result<Vec<Token>, String> {
                 i += 2;
                 TokenKind::GreaterEqual
             }
-            '&' if chars.get(i + 1) == Some(&'&') => {
+            '+' if chars.get(i + 1) == Some(&'+') => {
                 i += 2;
-                TokenKind::AndAnd
+                TokenKind::Increment
             }
-            '|' if chars.get(i + 1) == Some(&'|') => {
+            '+' if chars.get(i + 1) == Some(&'=') => {
                 i += 2;
-                TokenKind::OrOr
+                TokenKind::PlusAssign
             }
             '+' => {
                 i += 1;
                 TokenKind::Plus
             }
+            '-' if chars.get(i + 1) == Some(&'-') => {
+                i += 2;
+                TokenKind::Decrement
+            }
+            '-' if chars.get(i + 1) == Some(&'=') => {
+                i += 2;
+                TokenKind::MinusAssign
+            }
             '-' => {
                 i += 1;
                 TokenKind::Minus
+            }
+            '*' if chars.get(i + 1) == Some(&'=') => {
+                i += 2;
+                TokenKind::StarAssign
             }
             '*' => {
                 i += 1;
                 TokenKind::Star
             }
+            '/' if chars.get(i + 1) == Some(&'=') => {
+                i += 2;
+                TokenKind::SlashAssign
+            }
             '/' => {
                 i += 1;
                 TokenKind::Slash
+            }
+            '.' if chars.get(i + 1) == Some(&'=') => {
+                i += 2;
+                TokenKind::DotAssign
             }
             '.' => {
                 i += 1;
