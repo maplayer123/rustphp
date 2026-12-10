@@ -221,7 +221,8 @@ impl Vm {
 
 fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
     let expected = match name.to_ascii_lowercase().as_str() {
-        "strlen" | "strtolower" | "strtoupper" | "trim" | "abs" | "round" | "count" => 1,
+        "strlen" | "strtolower" | "strtoupper" | "trim" | "abs" | "round" | "count"
+        | "htmlspecialchars" | "is_string" | "is_bool" | "is_null" | "is_array" | "is_numeric" => 1,
         _ => return Err(format!("undefined function {name}()")),
     };
     if args.len() != expected {
@@ -236,6 +237,30 @@ fn call_builtin(name: &str, args: &[Value]) -> Result<Value, String> {
             Value::Array(items) => Value::Number(items.len() as f64),
             _ => return Err("count(): argument must be an array".into()),
         },
+        "is_string" => Value::Bool(matches!(value, Value::String(_))),
+        "is_bool" => Value::Bool(matches!(value, Value::Bool(_))),
+        "is_null" => Value::Bool(matches!(value, Value::Null)),
+        "is_array" => Value::Bool(matches!(value, Value::Array(_))),
+        "is_numeric" => Value::Bool(match value {
+            Value::Number(_) => true,
+            Value::String(s) => {
+                !s.trim().is_empty()
+                    && s.trim()
+                        .parse::<f64>()
+                        .map(|n| n.is_finite())
+                        .unwrap_or(false)
+            }
+            _ => false,
+        }),
+        "htmlspecialchars" => Value::String(
+            value
+                .display()
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;")
+                .replace("'", "&#039;"),
+        ),
         "strlen" => Value::Number(value.display().len() as f64),
         "strtolower" => Value::String(value.display().to_lowercase()),
         "strtoupper" => Value::String(value.display().to_uppercase()),
