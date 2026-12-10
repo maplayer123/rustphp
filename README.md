@@ -50,7 +50,6 @@ More examples are available in `examples/`.
 - Numeric arrays, indexing, append, `foreach` and `count()`
 - Built-ins: `strlen`, `strtolower`, `strtoupper`, `trim`, `abs`, `round`, `htmlspecialchars`, `is_string`, `is_bool`, `is_null`, `is_array`, `is_numeric`
 - `$_GET` query parameters and URL-encoded `$_POST` form fields in the development server
-- Flight-inspired exact-path routing with get(), post(), route() and dispatch()
 
 ## Current limitations
 
@@ -80,13 +79,7 @@ Open <http://127.0.0.1:8080>. The server executes `.php` files for each request 
 rustphp --serve 127.0.0.1:8080 examples/site
 ```
 
-The server is intended for local development, not production hosting. It supports GET, URL-encoded POST and HEAD requests, serves static assets, and exposes query parameters and form-urlencoded request bodies to PHP scripts. A small Flight-inspired router supports exact-path get(), post(), route() and dispatch() calls from an index.php front controller. It is not compatible with the Flight package itself; route parameters, middleware, sessions and production-grade HTTP features are not implemented.
-
-Try the router example by running:
-
-    cargo run -- --serve 127.0.0.1:8080 examples/flight-lite
-
-Open <http://127.0.0.1:8080>.
+The server is intended for local development, not production hosting. It supports GET, URL-encoded POST and HEAD requests, serves static assets, and exposes query parameters and form-urlencoded request bodies to PHP scripts. Unknown extensionless paths are passed to the document root's index.php front controller, which is the entry-point pattern used by PHP frameworks such as Flight.
 
 ## License
 
