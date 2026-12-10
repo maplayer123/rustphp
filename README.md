@@ -79,7 +79,13 @@ Open <http://127.0.0.1:8080>. The server executes `.php` files for each request 
 rustphp --serve 127.0.0.1:8080 examples/site
 ```
 
-The server is intended for local development, not production hosting. It supports GET, URL-encoded POST and HEAD requests, serves static assets, and exposes URL query parameters through `$_GET` and form-urlencoded request bodies through `$_POST`. Sessions, routing frameworks and production-grade HTTP features are not implemented.
+The server is intended for local development, not production hosting. It supports GET, URL-encoded POST and HEAD requests, serves static assets, and exposes query parameters and form-urlencoded request bodies to PHP scripts. A small Flight-inspired router supports exact-path get(), post(), route() and dispatch() calls from an index.php front controller. It is not compatible with the Flight package itself; route parameters, middleware, sessions and production-grade HTTP features are not implemented.
+
+Try the router example by running:
+
+    cargo run -- --serve 127.0.0.1:8080 examples/flight-lite
+
+Open <http://127.0.0.1:8080>.
 
 ## License
 
