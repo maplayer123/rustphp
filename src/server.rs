@@ -168,6 +168,11 @@ fn handle_client(mut stream: TcpStream, root: &Path) -> Result<(), String> {
         let php_candidate = full.with_extension("php");
         if php_candidate.exists() {
             full = php_candidate;
+        } else {
+            let front_controller = root.join("index.php");
+            if front_controller.exists() {
+                full = front_controller;
+            }
         }
     }
     let canonical = match fs::canonicalize(&full) {
@@ -199,7 +204,7 @@ fn handle_client(mut stream: TcpStream, root: &Path) -> Result<(), String> {
             let tokens = lex(&source)?;
             let statements = Parser::new(tokens).parse()?;
             let params = parse_query(query);
-            Runtime::with_request(params, post).run(&statements)
+            Runtime::with_http_request(params, post, method, &decoded).run(&statements)
         })() {
             Ok(output) => output.into_bytes(),
             Err(error) => {
