@@ -50,6 +50,7 @@ More examples are available in `examples/`.
 - Numeric arrays, indexing, append, `foreach` and `count()`
 - Built-ins: `strlen`, `strtolower`, `strtoupper`, `trim`, `abs`, `round`, `htmlspecialchars`, `is_string`, `is_bool`, `is_null`, `is_array`, `is_numeric`
 - `$_GET` query parameters and URL-encoded `$_POST` form fields in the development server
+- Flight-inspired exact-path routing with get(), post(), route() and dispatch()
 
 ## Current limitations
 
