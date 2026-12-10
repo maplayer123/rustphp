@@ -260,6 +260,30 @@ mod tests {
     }
 
     #[test]
+    fn type_checking_builtins_work_in_both_engines() {
+        let source = r#"<?php
+            echo is_string("hello"), "|";
+            echo is_bool(true), "|";
+            echo is_null(null), "|";
+            echo is_array([1, 2]), "|";
+            echo is_numeric("12.5"), "|";
+            echo is_numeric("hello"), "|";
+            echo is_numeric("NaN");
+        ?>"#;
+        let expected = "1|1|1|1|1||";
+        assert_eq!(execute(source).unwrap(), expected);
+        assert_eq!(Vm::new().run(&compile(source).unwrap()).unwrap(), expected);
+    }
+
+    #[test]
+    fn htmlspecialchars_works_in_both_engines() {
+        let source = r#"<?php echo htmlspecialchars("<b title='x'>&"); ?>"#;
+        let expected = "&lt;b title=&#039;x&#039;&gt;&amp;";
+        assert_eq!(execute(source).unwrap(), expected);
+        assert_eq!(Vm::new().run(&compile(source).unwrap()).unwrap(), expected);
+    }
+
+    #[test]
     fn unknown_function_is_reported() {
         assert!(
             execute("<?php missing_function(); ?>")
@@ -268,5 +292,3 @@ mod tests {
         );
     }
 }
-
-[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
