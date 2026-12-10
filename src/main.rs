@@ -36,10 +36,14 @@ fn main() {
             [flag, address] if flag == "--serve" => server::serve(address, "examples/site")?,
             [flag, address, root] if flag == "--serve" => server::serve(address, root)?,
             [flag, path] if flag == "-r" => print!("{}", execute(path)?),
-            [path] => print!(
-                "{}",
-                execute(&fs::read_to_string(path).map_err(|e| e.to_string())?)?
-            ),
+            [path] => {
+                let source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+                let statements = parse(&source)?;
+                print!(
+                    "{}",
+                    Runtime::with_script_path(std::path::Path::new(path)).run(&statements)?
+                );
+            }
             [flag, path] if flag == "--check" => {
                 parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)?;
                 println!("No syntax errors detected in {path}");
@@ -76,6 +80,63 @@ mod tests {
     use super::{compile, execute};
     use crate::{parser::Parser, runtime::Runtime, token::lex, vm::Vm};
     use std::collections::HashMap;
+    #[test]
+    fn parses_and_runs_static_class_methods_and_closures() {
+        let source = r#"<?php
+            class Flight {
+                public static function route($path, $handler) {
+                    $handler();
+                }
+                public static function start() {
+                    echo " started";
+                }
+            }
+            Flight::route('/', function () {
+                echo 'hello world!';
+            });
+            Flight::start();
+        ?>"#;
+        assert_eq!(execute(source).unwrap(), "hello world! started");
+    }
+    #[test]
+    fn invokes_closure_stored_in_variable() {
+        let source = "<?php $callback = function() { echo 'called'; }; $callback(); ?>";
+        assert_eq!(execute(source).unwrap(), "called");
+    }
+    #[test]
+    fn static_arrow_closure_executes() {
+        let source = "<?php $double = static fn(int $x): int => $x * 2; echo $double(21); ?>";
+        assert_eq!(execute(source).unwrap(), "42");
+    }
+    #[test]
+    fn elseif_chain_executes() {
+        let source = "<?php $n = 2; if ($n == 1) { echo 'one'; } elseif ($n == 2) { echo 'two'; } elseif ($n == 3) { echo 'three'; } else { echo 'other'; } ?>";
+        assert_eq!(execute(source).unwrap(), "two");
+    }
+    #[test]
+    fn require_once_uses_script_directory_and_runs_once() {
+        let dir =
+            std::env::temp_dir().join(format!("rustphp-flight-require-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let included = dir.join("included.php");
+        std::fs::write(&included, "<?php echo 'included'; ?>").unwrap();
+        let main = dir.join("index.php");
+        let source = "<?php require_once __DIR__ . '/included.php'; require_once __DIR__ . '/included.php'; echo '!'; ?>";
+        let statements = super::parse(source).unwrap();
+        let result = Runtime::with_script_path(&main).run(&statements).unwrap();
+        assert_eq!(result, "included!");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    #[test]
+    fn switch_statement_selects_matching_case() {
+        let source = "<?php $n = 2; switch ($n) { case 1: echo 'one'; break; case 2: echo 'two'; break; default: echo 'other'; } ?>";
+        assert_eq!(execute(source).unwrap(), "two");
+    }
+    #[test]
+    fn nested_numeric_array_assignment_works() {
+        let source = "<?php $items = [[]]; $items[0][1] = 'value'; echo $items[0][1]; ?>";
+        assert_eq!(execute(source).unwrap(), "value");
+    }
     #[test]
     fn echo_string() {
         assert_eq!(execute("<?php echo 'hello'; ?>").unwrap(), "hello");
