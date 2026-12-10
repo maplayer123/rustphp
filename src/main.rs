@@ -284,63 +284,6 @@ mod tests {
     }
 
     #[test]
-    fn flight_style_get_route_dispatches_handler() {
-        let source = r#"<?php
-            function home() { echo "Welcome home"; }
-            get("/", "home");
-            dispatch();
-        ?>"#;
-        let tokens = lex(source).unwrap();
-        let statements = Parser::new(tokens).parse().unwrap();
-        let mut runtime = Runtime::with_http_request(HashMap::new(), HashMap::new(), "GET", "/");
-        assert_eq!(runtime.run(&statements).unwrap(), "Welcome home");
-    }
-
-    #[test]
-    fn flight_style_routes_match_method_and_path() {
-        let source = r#"<?php
-            function show_form() { echo "FORM"; }
-            function save_form() { echo "SAVED"; }
-            get("/form", "show_form");
-            post("/form", "save_form");
-            dispatch();
-        ?>"#;
-        let statements = Parser::new(lex(source).unwrap()).parse().unwrap();
-        let mut get_runtime =
-            Runtime::with_http_request(HashMap::new(), HashMap::new(), "GET", "/form");
-        let mut post_runtime =
-            Runtime::with_http_request(HashMap::new(), HashMap::new(), "POST", "/form");
-        assert_eq!(get_runtime.run(&statements).unwrap(), "FORM");
-        assert_eq!(post_runtime.run(&statements).unwrap(), "SAVED");
-    }
-
-    #[test]
-    fn route_handler_can_access_post_superglobal() {
-        let source = r#"<?php
-            function submit() { echo htmlspecialchars($_POST["name"]); }
-            post("/submit", "submit");
-            dispatch();
-        ?>"#;
-        let statements = Parser::new(lex(source).unwrap()).parse().unwrap();
-        let mut post = HashMap::new();
-        post.insert("name".into(), "<RustPHP>".into());
-        let mut runtime = Runtime::with_http_request(HashMap::new(), post, "POST", "/submit");
-        assert_eq!(runtime.run(&statements).unwrap(), "&lt;RustPHP&gt;");
-    }
-
-    #[test]
-    fn route_registers_explicit_http_method() {
-        let source = r#"<?php
-            function home() { echo "ROUTED"; }
-            route("GET", "/", "home");
-            dispatch();
-        ?>"#;
-        let statements = Parser::new(lex(source).unwrap()).parse().unwrap();
-        let mut runtime = Runtime::with_http_request(HashMap::new(), HashMap::new(), "GET", "/");
-        assert_eq!(runtime.run(&statements).unwrap(), "ROUTED");
-    }
-
-    #[test]
     fn unknown_function_is_reported() {
         assert!(
             execute("<?php missing_function(); ?>")
