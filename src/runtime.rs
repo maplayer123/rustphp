@@ -332,7 +332,7 @@ impl Runtime {
 fn call_builtin(n: &str, a: &[Value]) -> Result<Value, String> {
     let count = match n.to_ascii_lowercase().as_str() {
         "strlen" | "strtolower" | "strtoupper" | "trim" | "abs" | "round" | "count"
-        | "htmlspecialchars" => 1,
+        | "htmlspecialchars" | "is_string" | "is_bool" | "is_null" | "is_array" | "is_numeric" => 1,
         _ => return Err(format!("undefined function {}()", n)),
     };
     if a.len() != count {
@@ -350,6 +350,21 @@ fn call_builtin(n: &str, a: &[Value]) -> Result<Value, String> {
             Value::Map(items) => Value::Number(items.len() as f64),
             _ => return Err("count(): argument must be an array".into()),
         },
+        "is_string" => Value::Bool(matches!(v, Value::String(_))),
+        "is_bool" => Value::Bool(matches!(v, Value::Bool(_))),
+        "is_null" => Value::Bool(matches!(v, Value::Null)),
+        "is_array" => Value::Bool(matches!(v, Value::Array(_) | Value::Map(_))),
+        "is_numeric" => Value::Bool(match v {
+            Value::Number(_) => true,
+            Value::String(s) => {
+                !s.trim().is_empty()
+                    && s.trim()
+                        .parse::<f64>()
+                        .map(|n| n.is_finite())
+                        .unwrap_or(false)
+            }
+            _ => false,
+        }),
         "strlen" => Value::Number(v.display().len() as f64),
         "strtolower" => Value::String(v.display().to_lowercase()),
         "strtoupper" => Value::String(v.display().to_uppercase()),
@@ -367,5 +382,3 @@ fn call_builtin(n: &str, a: &[Value]) -> Result<Value, String> {
         _ => unreachable!(),
     })
 }
-
-[executed on device: Pc (340ef293-4f77-427a-bcf9-7feacefceca3)]
