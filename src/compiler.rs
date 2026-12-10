@@ -79,6 +79,7 @@ impl Compiler {
             | Stmt::Continue
             | Stmt::TryCatch(..)
             | Stmt::Switch(..)
+            | Stmt::Destructure(..)
             | Stmt::ArraySetPath(..)
             | Stmt::ArrayAppendPath(..)
             | Stmt::Return(..) => {}
@@ -94,7 +95,7 @@ impl Compiler {
                 self.expression(expr);
                 self.emit(Instruction::ArraySet(name.clone()));
             }
-            Stmt::Foreach(iterable, variable, body) => {
+            Stmt::Foreach(iterable, _key_variable, variable, body) => {
                 let id = self.temp_counter;
                 self.temp_counter += 1;
                 let array_name = format!("__foreach_array_{id}");
@@ -196,6 +197,13 @@ impl Compiler {
                 }
                 self.emit(Instruction::MakeArray(items.len()));
             }
+            Expr::Map(items) => {
+                for (_, value) in items {
+                    self.expression(value);
+                }
+                self.emit(Instruction::MakeArray(items.len()));
+            }
+            Expr::Spread(value) => self.expression(value),
             Expr::Index(array, index) => {
                 self.expression(array);
                 self.expression(index);
@@ -242,6 +250,7 @@ impl Compiler {
             | Expr::MagicDir
             | Expr::StaticProperty(..)
             | Expr::Property(..)
+            | Expr::DynamicProperty(..)
             | Expr::New(..)
             | Expr::NewDynamic(..)
             | Expr::ClassName(..)

@@ -225,11 +225,23 @@ pub fn lex(source: &str) -> Result<Vec<Token>, String> {
                 while i < chars.len() && chars[i] != quote {
                     if chars[i] == '\\' && i + 1 < chars.len() {
                         i += 1;
-                        value.push(match chars[i] {
-                            'n' => '\n',
-                            't' => '\t',
-                            other => other,
-                        });
+                        let escaped = chars[i];
+                        match escaped {
+                            'n' if quote == '"' => value.push('\n'),
+                            'r' if quote == '"' => value.push('\r'),
+                            't' if quote == '"' => value.push('\t'),
+                            'v' if quote == '"' => value.push('\u{000b}'),
+                            'f' if quote == '"' => value.push('\u{000c}'),
+                            'e' if quote == '"' => value.push('\u{001b}'),
+                            '\\' => value.push('\\'),
+                            '\'' if quote == '\'' => value.push('\''),
+                            '"' if quote == '"' => value.push('"'),
+                            '$' if quote == '"' => value.push('$'),
+                            other => {
+                                value.push('\\');
+                                value.push(other);
+                            }
+                        }
                     } else {
                         if chars[i] == '\n' {
                             line += 1;

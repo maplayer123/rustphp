@@ -6,3 +6,4 @@ description = "A small PHP-compatible interpreter written in Rust"
 license = "MIT"
 
 [dependencies]
+regex = "1.13.2"

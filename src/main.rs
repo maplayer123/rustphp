@@ -138,6 +138,43 @@ mod tests {
         assert_eq!(execute(source).unwrap(), "value");
     }
     #[test]
+    fn closure_captures_variables_by_value() {
+        let source = r#"<?php $message = 'captured'; $callback = function () use ($message) { echo $message; }; $message = 'changed'; $callback(); ?>"#;
+        assert_eq!(execute(source).unwrap(), "captured");
+    }
+    #[test]
+    fn closure_reference_capture_updates_outer_variable() {
+        let source = r#"<?php $ids = []; $remember = function ($id) use (&$ids) { $ids[$id] = null; }; $remember('Ada'); echo count($ids); ?>"#;
+        assert_eq!(execute(source).unwrap(), "1");
+    }
+    #[test]
+    fn optional_array_parameter_uses_its_default() {
+        let source =
+            "<?php function count_items($items = []) { echo count($items); } count_items(); ?>";
+        assert_eq!(execute(source).unwrap(), "0");
+    }
+    #[test]
+    fn foreach_binds_associative_keys_and_values() {
+        let source = "<?php $items = ['only' => 'one']; foreach ($items as $key => $value) { echo $key, $value; } ?>";
+        assert_eq!(execute(source).unwrap(), "onlyone");
+    }
+    #[test]
+    fn loop_break_and_continue_are_honored() {
+        let source = "<?php for ($i = 0; $i < 5; $i++) { if ($i == 1) { continue; } if ($i == 3) { break; } echo $i; } ?>";
+        assert_eq!(execute(source).unwrap(), "02");
+    }
+    #[test]
+    fn dynamic_object_properties_can_be_assigned() {
+        let source = "<?php class Bag {} $bag = new Bag(); $property = 'answer'; $bag->{$property} = 42; echo $bag->answer; ?>";
+        assert_eq!(execute(source).unwrap(), "42");
+    }
+    #[test]
+    fn regex_replace_callback_can_invoke_php_closures() {
+        let source = "<?php echo preg_replace_callback('#(a)#', function ($matches) { return strtoupper($matches[1]); }, 'a'); ?>";
+        assert_eq!(execute(source).unwrap(), "A");
+    }
+
+    #[test]
     fn echo_string() {
         assert_eq!(execute("<?php echo 'hello'; ?>").unwrap(), "hello");
     }

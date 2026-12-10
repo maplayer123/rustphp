@@ -1,5 +1,5 @@
 use crate::{
-    ast::{Expr, Method, Op, Stmt},
+    ast::{Expr, Method, Op, PropertyDef, Stmt},
     token::{Token, TokenKind},
 };
 pub struct Parser {
@@ -43,39 +43,74 @@ impl Parser {
         let mut params = Vec::new();
         if !matches!(self.peek(), TokenKind::RightParen) {
             loop {
+                let mut variadic = false;
                 while !matches!(
                     self.peek(),
                     TokenKind::Variable(_) | TokenKind::RightParen | TokenKind::Eof
                 ) {
+                    if matches!(self.peek(), TokenKind::Ellipsis) {
+                        variadic = true;
+                    }
                     self.advance();
                 }
-                match self.advance() {
-                    TokenKind::Variable(param) => params.push(param),
+                let mut param_name = match self.advance() {
+                    TokenKind::Variable(param) => {
+                        if variadic {
+                            format!("...{param}")
+                        } else {
+                            param
+                        }
+                    }
                     other => {
                         return Err(format!(
                             "line {}: expected parameter variable, found {other:?}",
                             self.line()
                         ));
                     }
-                }
+                };
                 if matches!(self.peek(), TokenKind::Assign) {
                     self.advance();
-                    let mut depth = 0usize;
-                    while !matches!(self.peek(), TokenKind::Eof) {
-                        if depth == 0
-                            && matches!(self.peek(), TokenKind::Comma | TokenKind::RightParen)
-                        {
-                            break;
+                    let default = match self.peek() {
+                        TokenKind::LeftBracket => {
+                            self.advance();
+                            self.take(&TokenKind::RightBracket, "']' in parameter default")?;
+                            "array".to_string()
                         }
-                        match self.advance() {
-                            TokenKind::LeftParen | TokenKind::LeftBracket => depth += 1,
-                            TokenKind::RightParen | TokenKind::RightBracket => {
-                                depth = depth.saturating_sub(1)
+                        TokenKind::Null => {
+                            self.advance();
+                            "null".to_string()
+                        }
+                        TokenKind::True => {
+                            self.advance();
+                            "true".to_string()
+                        }
+                        TokenKind::False => {
+                            self.advance();
+                            "false".to_string()
+                        }
+                        TokenKind::Number(n) => {
+                            let n = *n;
+                            self.advance();
+                            format!("number:{n}")
+                        }
+                        TokenKind::String(value) => {
+                            let value = value.clone();
+                            self.advance();
+                            format!("string:{value}")
+                        }
+                        _ => {
+                            while !matches!(
+                                self.peek(),
+                                TokenKind::Comma | TokenKind::RightParen | TokenKind::Eof
+                            ) {
+                                self.advance();
                             }
-                            _ => {}
+                            "null".to_string()
                         }
-                    }
+                    };
+                    param_name.push_str(&format!("={default}"));
                 }
+                params.push(param_name);
                 if !matches!(self.peek(), TokenKind::Comma) {
                     break;
                 }
@@ -105,6 +140,38 @@ impl Parser {
         Ok(body)
     }
     fn statement(&mut self) -> Result<Stmt, String> {
+        if matches!(self.peek(), TokenKind::LeftBracket)
+            && matches!(
+                self.tokens.get(self.current + 1).map(|t| &t.kind),
+                Some(TokenKind::Variable(_))
+            )
+        {
+            self.advance();
+            let mut names = Vec::new();
+            loop {
+                match self.advance() {
+                    TokenKind::Variable(name) => names.push(name),
+                    other => {
+                        return Err(format!(
+                            "line {}: expected destructuring variable, found {other:?}",
+                            self.line()
+                        ));
+                    }
+                }
+                if !matches!(self.peek(), TokenKind::Comma) {
+                    break;
+                }
+                self.advance();
+            }
+            self.take(
+                &TokenKind::RightBracket,
+                "']' after destructuring variables",
+            )?;
+            self.take(&TokenKind::Assign, "'=' after destructuring target")?;
+            let value = self.expression(0)?;
+            self.take(&TokenKind::Semicolon, "';' after destructuring assignment")?;
+            return Ok(Stmt::Destructure(names, value));
+        }
         if matches!(self.peek(), TokenKind::Namespace | TokenKind::Use) {
             let kind = self.advance();
             while !matches!(self.peek(), TokenKind::Semicolon | TokenKind::Eof) {
@@ -277,6 +344,8 @@ impl Parser {
             }
             self.take(&TokenKind::LeftBrace, "'{' after class declaration")?;
             let mut methods = Vec::new();
+            let mut constants = Vec::new();
+            let mut properties = Vec::new();
             while !matches!(self.peek(), TokenKind::RightBrace | TokenKind::Eof) {
                 let mut is_static = false;
                 loop {
@@ -291,7 +360,48 @@ impl Parser {
                         _ => break,
                     }
                 }
+                if matches!(self.peek(), TokenKind::Identifier(word) if word.eq_ignore_ascii_case("const"))
+                {
+                    self.advance();
+                    let constant = match self.advance() {
+                        TokenKind::Identifier(name) => name,
+                        other => {
+                            return Err(format!(
+                                "line {}: expected class constant name, found {other:?}",
+                                self.line()
+                            ));
+                        }
+                    };
+                    self.take(&TokenKind::Assign, "'=' after class constant")?;
+                    let value = self.expression(0)?;
+                    self.take(&TokenKind::Semicolon, "';' after class constant")?;
+                    constants.push((constant, value));
+                    continue;
+                }
                 if !matches!(self.peek(), TokenKind::Function) {
+                    let mut property_name = None;
+                    while !matches!(
+                        self.peek(),
+                        TokenKind::Semicolon | TokenKind::RightBrace | TokenKind::Eof
+                    ) {
+                        if let TokenKind::Variable(name) = self.advance() {
+                            property_name = Some(name);
+                            break;
+                        }
+                    }
+                    if let Some(name) = property_name {
+                        let default = if matches!(self.peek(), TokenKind::Assign) {
+                            self.advance();
+                            Some(self.expression(0)?)
+                        } else {
+                            None
+                        };
+                        properties.push(PropertyDef {
+                            name,
+                            default,
+                            is_static,
+                        });
+                    }
                     while !matches!(
                         self.peek(),
                         TokenKind::Semicolon | TokenKind::RightBrace | TokenKind::Eof
@@ -324,7 +434,7 @@ impl Parser {
                 });
             }
             self.take(&TokenKind::RightBrace, "'}' after class")?;
-            return Ok(Stmt::Class(name, methods));
+            return Ok(Stmt::Class(name, methods, constants, properties));
         }
         if matches!(self.peek(), TokenKind::Function) {
             self.advance();
@@ -365,9 +475,9 @@ impl Parser {
                     ));
                 }
             };
-            let variable = if matches!(self.peek(), TokenKind::FatArrow) {
+            let (key_variable, variable) = if matches!(self.peek(), TokenKind::FatArrow) {
                 self.advance();
-                match self.advance() {
+                let value = match self.advance() {
                     TokenKind::Variable(name) => name,
                     other => {
                         return Err(format!(
@@ -375,12 +485,18 @@ impl Parser {
                             self.line()
                         ));
                     }
-                }
+                };
+                (Some(first_variable), value)
             } else {
-                first_variable
+                (None, first_variable)
             };
             self.take(&TokenKind::RightParen, "')' after foreach")?;
-            return Ok(Stmt::Foreach(iterable, variable, self.block()?));
+            return Ok(Stmt::Foreach(
+                iterable,
+                key_variable,
+                variable,
+                self.block()?,
+            ));
         }
         if matches!(self.peek(), TokenKind::While) {
             self.advance();
@@ -552,10 +668,16 @@ impl Parser {
         let mut args = Vec::new();
         if !matches!(self.peek(), TokenKind::RightParen) {
             loop {
+                let spread = matches!(self.peek(), TokenKind::Ellipsis);
                 while matches!(self.peek(), TokenKind::Ellipsis | TokenKind::Ampersand) {
                     self.advance();
                 }
-                args.push(self.expression(0)?);
+                let expression = self.expression(0)?;
+                args.push(if spread {
+                    Expr::Spread(Box::new(expression))
+                } else {
+                    expression
+                });
                 if !matches!(self.peek(), TokenKind::Comma) {
                     break;
                 }
@@ -567,6 +689,43 @@ impl Parser {
         }
         self.take(&TokenKind::RightParen, "')' after arguments")?;
         Ok(args)
+    }
+    fn closure_captures(&mut self) -> Result<Vec<String>, String> {
+        let use_clause = matches!(self.peek(), TokenKind::Use)
+            || matches!(self.peek(), TokenKind::Identifier(name) if name.eq_ignore_ascii_case("use"));
+        if !use_clause {
+            return Ok(Vec::new());
+        }
+        self.advance();
+        self.take(&TokenKind::LeftParen, "'(' after closure use")?;
+        let mut names = Vec::new();
+        while !matches!(self.peek(), TokenKind::RightParen | TokenKind::Eof) {
+            let by_reference = if matches!(self.peek(), TokenKind::Ampersand) {
+                self.advance();
+                true
+            } else {
+                false
+            };
+            match self.advance() {
+                TokenKind::Variable(name) => names.push(if by_reference {
+                    format!("&{name}")
+                } else {
+                    name
+                }),
+                other => {
+                    return Err(format!(
+                        "line {}: expected captured variable, found {other:?}",
+                        self.line()
+                    ));
+                }
+            }
+            if !matches!(self.peek(), TokenKind::Comma) {
+                break;
+            }
+            self.advance();
+        }
+        self.take(&TokenKind::RightParen, "')' after closure captures")?;
+        Ok(names)
     }
     fn expression(&mut self, min_bp: u8) -> Result<Expr, String> {
         let mut lhs = match self.advance() {
@@ -580,25 +739,32 @@ impl Parser {
             TokenKind::Variable(n) => Expr::Variable(n),
             TokenKind::LeftBracket => {
                 let mut values = Vec::new();
+                let mut keyed = Vec::new();
+                let mut is_map = false;
                 while !matches!(self.peek(), TokenKind::RightBracket | TokenKind::Eof) {
                     let first = self.expression(0)?;
                     if matches!(self.peek(), TokenKind::FatArrow) {
                         self.advance();
-                    }
-                    let value = if matches!(self.peek(), TokenKind::Comma | TokenKind::RightBracket)
-                    {
-                        first
+                        let value = self.expression(0)?;
+                        keyed.push((first, value));
+                        is_map = true;
                     } else {
-                        self.expression(0)?
-                    };
-                    values.push(value);
+                        values.push(first);
+                    }
                     if !matches!(self.peek(), TokenKind::Comma) {
                         break;
                     }
                     self.advance();
                 }
                 self.take(&TokenKind::RightBracket, "']' after array values")?;
-                Expr::Array(values)
+                if is_map {
+                    for value in values {
+                        keyed.push((Expr::Number(keyed.len() as f64), value));
+                    }
+                    Expr::Map(keyed)
+                } else {
+                    Expr::Array(values)
+                }
             }
             TokenKind::Static if matches!(self.peek(), TokenKind::Fn) => {
                 self.advance();
@@ -613,14 +779,9 @@ impl Parser {
             TokenKind::Static if matches!(self.peek(), TokenKind::Function) => {
                 self.advance();
                 let params = self.parameters()?;
-                if matches!(self.peek(), TokenKind::Use) {
-                    self.advance();
-                    if matches!(self.peek(), TokenKind::LeftParen) {
-                        let _ = self.arguments()?;
-                    }
-                }
+                let captures = self.closure_captures()?;
                 self.skip_return_type();
-                Expr::Closure(params, self.block()?)
+                Expr::Closure(params, captures, self.block()?)
             }
             TokenKind::Fn => {
                 let params = self.parameters()?;
@@ -629,16 +790,9 @@ impl Parser {
             }
             TokenKind::Function => {
                 let params = self.parameters()?;
-                if matches!(self.peek(), TokenKind::Use)
-                    || matches!(self.peek(), TokenKind::Identifier(name) if name == "use")
-                {
-                    self.advance();
-                    if matches!(self.peek(), TokenKind::LeftParen) {
-                        let _ = self.arguments()?;
-                    }
-                }
+                let captures = self.closure_captures()?;
                 self.skip_return_type();
-                Expr::Closure(params, self.block()?)
+                Expr::Closure(params, captures, self.block()?)
             }
             TokenKind::Backslash => {
                 let name = match self.advance() {
@@ -739,12 +893,12 @@ impl Parser {
                     self.advance();
                     let method_expr = self.expression(0)?;
                     self.take(&TokenKind::RightBrace, "'}' after dynamic method name")?;
-                    let args = if matches!(self.peek(), TokenKind::LeftParen) {
-                        self.arguments()?
+                    if matches!(self.peek(), TokenKind::LeftParen) {
+                        let args = self.arguments()?;
+                        lhs = Expr::DynamicMethodCall(Box::new(lhs), Box::new(method_expr), args);
                     } else {
-                        Vec::new()
-                    };
-                    lhs = Expr::DynamicMethodCall(Box::new(lhs), Box::new(method_expr), args);
+                        lhs = Expr::DynamicProperty(Box::new(lhs), Box::new(method_expr));
+                    }
                 } else {
                     let member = self.advance();
                     if let TokenKind::Variable(name) = member {

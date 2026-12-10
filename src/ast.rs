@@ -14,6 +14,7 @@ pub enum Expr {
     MethodCall(Box<Expr>, String, Vec<Expr>),
     DynamicMethodCall(Box<Expr>, Box<Expr>, Vec<Expr>),
     Property(Box<Expr>, String),
+    DynamicProperty(Box<Expr>, Box<Expr>),
     New(String, Vec<Expr>),
     NewDynamic(Box<Expr>, Vec<Expr>),
     ClassName(String),
@@ -22,13 +23,15 @@ pub enum Expr {
     AssignExpr(Box<Expr>, Box<Expr>),
     Coalesce(Box<Expr>, Box<Expr>),
     Ternary(Box<Expr>, Box<Expr>, Box<Expr>),
-    Closure(Vec<String>, Vec<Stmt>),
+    Closure(Vec<String>, Vec<String>, Vec<Stmt>),
     MagicDir,
     ClassMagic,
     Constant(String),
     PrefixIncrement(Box<Expr>, bool),
     Invoke(Box<Expr>, Vec<Expr>),
     Array(Vec<Expr>),
+    Map(Vec<(Expr, Expr)>),
+    Spread(Box<Expr>),
     Index(Box<Expr>, Box<Expr>),
     Append(Box<Expr>),
     UnaryMinus(Box<Expr>),
@@ -61,13 +64,14 @@ pub enum Op {
 pub enum Stmt {
     Echo(Vec<Expr>),
     Function(String, Vec<String>, Vec<Stmt>),
-    Class(String, Vec<Method>),
+    Class(String, Vec<Method>, Vec<(String, Expr)>, Vec<PropertyDef>),
     Require(Expr, bool),
     Throw(Expr),
     Break,
     Continue,
     TryCatch(Vec<Stmt>, String, Vec<Stmt>, Vec<Stmt>),
     Switch(Expr, Vec<(Expr, Vec<Stmt>)>, Vec<Stmt>),
+    Destructure(Vec<String>, Expr),
     ArraySetPath(String, Vec<Expr>, Expr),
     ArrayAppendPath(String, Vec<Expr>, Expr),
     Return(Option<Expr>),
@@ -75,7 +79,7 @@ pub enum Stmt {
     ArrayPush(String, Expr),
     ArraySet(String, Expr, Expr),
     ArrayAppendIndex(String, Expr, Expr),
-    Foreach(Expr, String, Vec<Stmt>),
+    Foreach(Expr, Option<String>, String, Vec<Stmt>),
     Expression(Expr),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     While(Expr, Vec<Stmt>),
@@ -87,6 +91,12 @@ pub enum Stmt {
     ),
 }
 
+#[derive(Debug, Clone)]
+pub struct PropertyDef {
+    pub name: String,
+    pub default: Option<Expr>,
+    pub is_static: bool,
+}
 #[derive(Debug, Clone)]
 pub struct Method {
     pub name: String,
