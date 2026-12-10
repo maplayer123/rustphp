@@ -58,9 +58,18 @@ struct UserFunction {
     params: Vec<String>,
     body: Vec<Stmt>,
 }
+#[derive(Clone)]
+struct Route {
+    method: String,
+    path: String,
+    handler: String,
+}
 pub struct Runtime {
     variables: HashMap<String, Value>,
     functions: HashMap<String, UserFunction>,
+    routes: Vec<Route>,
+    request_method: String,
+    request_path: String,
     output: String,
 }
 impl Runtime {
@@ -68,11 +77,25 @@ impl Runtime {
         Self {
             variables: HashMap::new(),
             functions: HashMap::new(),
+            routes: Vec::new(),
+            request_method: "GET".into(),
+            request_path: "/".into(),
             output: String::new(),
         }
     }
+    #[allow(dead_code)]
     pub fn with_request(get: HashMap<String, String>, post: HashMap<String, String>) -> Self {
+        Self::with_http_request(get, post, "GET", "/")
+    }
+    pub fn with_http_request(
+        get: HashMap<String, String>,
+        post: HashMap<String, String>,
+        method: &str,
+        path: &str,
+    ) -> Self {
         let mut runtime = Self::new();
+        runtime.request_method = method.to_ascii_uppercase();
+        runtime.request_path = path.to_string();
         let to_values = |params: HashMap<String, String>| {
             params
                 .into_iter()
@@ -267,7 +290,79 @@ impl Runtime {
                     .map(|a| self.eval(a))
                     .collect::<Result<Vec<_>, _>>()?;
                 let k = n.to_ascii_lowercase();
-                if let Some(f) = self.functions.get(&k).cloned() {
+                if k == "route" || k == "get" || k == "post" {
+                    let (method, path, handler) = match (k.as_str(), vs.as_slice()) {
+                        (
+                            "route",
+                            [
+                                Value::String(method),
+                                Value::String(path),
+                                Value::String(handler),
+                            ],
+                        ) => (method.to_ascii_uppercase(), path.clone(), handler.clone()),
+                        ("get", [Value::String(path), Value::String(handler)]) => {
+                            ("GET".into(), path.clone(), handler.clone())
+                        }
+                        ("post", [Value::String(path), Value::String(handler)]) => {
+                            ("POST".into(), path.clone(), handler.clone())
+                        }
+                        _ => return Err(format!("{n}() received invalid arguments")),
+                    };
+                    self.routes.push(Route {
+                        method,
+                        path,
+                        handler,
+                    });
+                    Ok(Value::Null)
+                } else if k == "dispatch" {
+                    if !vs.is_empty() {
+                        return Err("dispatch() expects 0 arguments".into());
+                    }
+                    let handler = self
+                        .routes
+                        .iter()
+                        .find(|route| {
+                            route.method == self.request_method && route.path == self.request_path
+                        })
+                        .map(|route| route.handler.clone());
+                    if let Some(handler) = handler {
+                        let function = self
+                            .functions
+                            .get(&handler.to_ascii_lowercase())
+                            .cloned()
+                            .ok_or_else(|| {
+                            format!("route handler {handler}() is not defined")
+                        })?;
+                        if !function.params.is_empty() {
+                            return Err(format!("route handler {handler}() expects no parameters"));
+                        }
+                        let globals = self
+                            .variables
+                            .iter()
+                            .filter(|(name, _)| name.starts_with('_'))
+                            .map(|(name, value)| (name.clone(), value.clone()))
+                            .collect::<Vec<_>>();
+                        let old = std::mem::take(&mut self.variables);
+                        for (name, value) in globals {
+                            self.variables.insert(name, value);
+                        }
+                        let result = (|| {
+                            for statement in &function.body {
+                                if let Some(value) = self.execute(statement)? {
+                                    return Ok(value);
+                                }
+                            }
+                            Ok(Value::Null)
+                        })();
+                        self.variables = old;
+                        result
+                    } else {
+                        Err(format!(
+                            "no route for {} {}",
+                            self.request_method, self.request_path
+                        ))
+                    }
+                } else if let Some(f) = self.functions.get(&k).cloned() {
                     if vs.len() != f.params.len() {
                         return Err(format!(
                             "{}() expects {} argument(s), {} given",
@@ -276,7 +371,16 @@ impl Runtime {
                             vs.len()
                         ));
                     }
+                    let globals = self
+                        .variables
+                        .iter()
+                        .filter(|(name, _)| name.starts_with('_'))
+                        .map(|(name, value)| (name.clone(), value.clone()))
+                        .collect::<Vec<_>>();
                     let old = std::mem::take(&mut self.variables);
+                    for (name, value) in globals {
+                        self.variables.insert(name, value);
+                    }
                     for (p, v) in f.params.iter().zip(vs) {
                         self.variables.insert(p.clone(), v);
                     }
