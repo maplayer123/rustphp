@@ -53,7 +53,7 @@ More examples are available in `examples/`.
 
 ## Current limitations
 
-This is **not yet PHP 8 compatible** and cannot run arbitrary PHP applications. Associative arrays, classes, namespaces, exceptions, references, generators, sessions, the full standard library, extensions and Composer are not implemented yet. User-defined functions currently run in the AST interpreter, not the bytecode VM. The bytecode format is an internal instruction set; persistent executable bytecode and a loader are future work. PHP syntax and runtime behavior will be added in stages, with tests for each feature.
+This is **not yet PHP 8 compatible** and cannot run arbitrary PHP applications. The official Flight PHP Framework is not supported yet: its source requires classes, namespaces, closures/callables, exceptions, dynamic method dispatch, Composer-style autoloading and a much broader PHP runtime. Associative arrays, classes, namespaces, exceptions, references, generators, sessions, the full standard library, extensions and Composer are not implemented yet. User-defined functions currently run in the AST interpreter, not the bytecode VM. The bytecode format is an internal instruction set; persistent executable bytecode and a loader are future work. PHP syntax and runtime behavior will be added in stages, with tests for each feature.
 
 ## Development
 
