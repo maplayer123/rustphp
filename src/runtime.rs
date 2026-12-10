@@ -117,8 +117,22 @@ pub struct Runtime {
 }
 impl Runtime {
     pub fn new() -> Self {
+        let mut variables = HashMap::new();
+        for name in ["_GET", "_POST", "_REQUEST", "_COOKIE", "_FILES", "_ENV"] {
+            variables.insert(name.to_string(), Value::Map(HashMap::new()));
+        }
+        let mut server = HashMap::new();
+        server.insert("REQUEST_METHOD".into(), Value::String("GET".into()));
+        server.insert("REQUEST_URI".into(), Value::String("/".into()));
+        server.insert("PATH_INFO".into(), Value::String("/".into()));
+        server.insert("SCRIPT_NAME".into(), Value::String("".into()));
+        server.insert("PHP_SELF".into(), Value::String("".into()));
+        server.insert("SERVER_PROTOCOL".into(), Value::String("CLI".into()));
+        server.insert("SERVER_NAME".into(), Value::String("localhost".into()));
+        server.insert("HTTP_HOST".into(), Value::String("localhost".into()));
+        variables.insert("_SERVER".into(), Value::Map(server));
         Self {
-            variables: HashMap::new(),
+            variables,
             functions: HashMap::new(),
             classes: HashMap::new(),
             class_constants: HashMap::new(),
