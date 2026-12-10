@@ -48,7 +48,7 @@ More examples are available in `examples/`.
 - `//` comments
 - User-defined functions, parameters and return values (AST interpreter)
 - Numeric arrays, indexing, append, `foreach` and `count()`
-- Built-ins: `strlen`, `strtolower`, `strtoupper`, `trim`, `abs`, `round`, `htmlspecialchars`
+- Built-ins: `strlen`, `strtolower`, `strtoupper`, `trim`, `abs`, `round`, `htmlspecialchars`, `is_string`, `is_bool`, `is_null`, `is_array`, `is_numeric`
 - `$_GET` query parameters and URL-encoded `$_POST` form fields in the development server
 
 ## Current limitations
