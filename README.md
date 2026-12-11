@@ -112,3 +112,7 @@ The server is intended for local development, not production hosting. It support
 ## License
 
 MIT
+
+## Bilingual encyclopedia demo
+
+A large English/Russian encyclopedia example with 698 full-text imported Wikipedia articles is available in [`examples/wiki`](examples/wiki/README.md). After cloning, restore its compressed source/data bundle with `./examples/wiki/restore-bundle.sh`; then run it with `cargo run --release -- --serve 127.0.0.1:19082 examples/wiki`. See the example README for article attribution and CC BY-SA 4.0 details.
